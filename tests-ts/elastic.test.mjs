@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { loadRuntimeContext as loadElasticRuntimeContext } from "../dist/elastic/cli.mjs";
+import { loadRuntimeContext as loadElasticRuntimeContext, main as elasticMain } from "../dist/elastic/cli.mjs";
 import {
   createDeployment,
   fetchAllImages,
@@ -12,7 +12,7 @@ import {
   listBlacklists,
 } from "../dist/elastic/api.mjs";
 import { queueSubmit } from "../dist/elastic/queue.mjs";
-import { validateElasticConfig } from "../dist/elastic/schema.mjs";
+import { buildDefaultDeployConfig, validateElasticConfig } from "../dist/elastic/schema.mjs";
 import { loadRuntimeContext as loadCoreRuntimeContext } from "../dist/core/token.mjs";
 
 function validElasticConfig(overrides = {}) {
@@ -318,4 +318,115 @@ test("queueSubmit timeout and submission failure are structured errors", async (
       { errorType: "submission_error" },
     );
   });
+});
+
+test("buildDefaultDeployConfig creates valid config with correct defaults", () => {
+  const config = buildDefaultDeployConfig("img-abc");
+  assert.equal(config.name, "deploy-from-image-img-abc");
+  assert.equal(config.deployment_type, "Container");
+  assert.equal(config.reuse_container, true);
+  assert.equal(config.container_template.image_uuid, "img-abc");
+  assert.equal(config.container_template.cmd, "sleep infinity");
+  assert.deepEqual(config.container_template.dc_list, ["fb76187bf8c2"]);
+  assert.deepEqual(config.container_template.gpu_name_set, ["NVIDIA GeForce RTX 4090 D"]);
+  assert.equal(config.container_template.gpu_num, 1);
+  assert.equal(config.container_template.cuda_v_from, 118);
+  assert.equal(config.container_template.cuda_v_to, 999);
+  assert.equal(config.container_template.cpu_num_from, 1);
+  assert.equal(config.container_template.cpu_num_to, 999);
+  assert.equal(config.container_template.memory_size_from, 1);
+  assert.equal(config.container_template.memory_size_to, 999);
+  assert.equal(config.container_template.price_from, 100);
+  assert.equal(config.container_template.price_to, 9000);
+  assert.deepEqual(validateElasticConfig(config), []);
+});
+
+test("buildDefaultDeployConfig accepts overrides", () => {
+  const config = buildDefaultDeployConfig("img-xyz", {
+    name: "custom-name",
+    dc_list: ["dc1", "dc2"],
+    gpu_name_set: ["RTX 3090"],
+    gpu_num: 2,
+    cmd: "python run.py",
+    cuda_v_from: 120,
+    cuda_v_to: 125,
+    cpu_num_from: 4,
+    cpu_num_to: 16,
+    memory_size_from: 8,
+    memory_size_to: 64,
+    price_from: 200,
+    price_to: 5000,
+  });
+  assert.equal(config.name, "custom-name");
+  assert.deepEqual(config.container_template.dc_list, ["dc1", "dc2"]);
+  assert.deepEqual(config.container_template.gpu_name_set, ["RTX 3090"]);
+  assert.equal(config.container_template.gpu_num, 2);
+  assert.equal(config.container_template.cmd, "python run.py");
+  assert.equal(config.container_template.cuda_v_from, 120);
+  assert.equal(config.container_template.cuda_v_to, 125);
+  assert.equal(config.container_template.cpu_num_from, 4);
+  assert.equal(config.container_template.cpu_num_to, 16);
+  assert.equal(config.container_template.memory_size_from, 8);
+  assert.equal(config.container_template.memory_size_to, 64);
+  assert.equal(config.container_template.price_from, 200);
+  assert.equal(config.container_template.price_to, 5000);
+  assert.deepEqual(validateElasticConfig(config), []);
+});
+
+test("buildDefaultDeployConfig with partial overrides preserves remaining defaults", () => {
+  const config = buildDefaultDeployConfig("img-123", { name: "partial-override" });
+  assert.equal(config.name, "partial-override");
+  assert.equal(config.deployment_type, "Container");
+  assert.equal(config.container_template.image_uuid, "img-123");
+  assert.deepEqual(config.container_template.dc_list, ["fb76187bf8c2"]);
+  assert.equal(config.container_template.gpu_num, 1);
+  assert.equal(config.container_template.cmd, "sleep infinity");
+  assert.deepEqual(validateElasticConfig(config), []);
+});
+
+test("elastic deploy command success path via builder + queueSubmit", async () => {
+  const config = buildDefaultDeployConfig("img-test", { name: "test-deploy-combo" });
+  assert.deepEqual(validateElasticConfig(config), []);
+
+  const result = await queueSubmit(config, {
+    host: "https://private.autodl.com",
+    token: "token",
+    intervalSeconds: 0,
+    timeoutSeconds: 0,
+    sleep: async () => {},
+    fetchImpl: mockFetch([
+      { body: { code: "Success", data: { list: [{ image_uuid: "img-test", image_name: "test" }], max_page: 1 } } },
+      { body: { code: "Success", data: [{ "NVIDIA GeForce RTX 4090 D": { idle_gpu_num: 4, total_gpu_num: 8 } }] } },
+      { body: { code: "Success", data: { deployment_uuid: "deploy-combo" } } },
+    ]),
+  });
+
+  assert.equal(result.status, "success");
+  assert.equal(result.deployment_uuid, "deploy-combo");
+});
+
+test("elastic deploy cli command success path", async () => {
+  const originalToken = process.env.AUTODL_ELASTIC_TOKEN;
+  process.env.AUTODL_ELASTIC_TOKEN = "test-token";
+  try {
+    const calls = [];
+    const code = await elasticMain(
+      ["deploy", "img-cli-test", "--name", "cli-deploy-test"],
+      { stdout: { write: () => {} } },
+      mockFetch([
+        { body: { code: "Success", data: { list: [{ image_uuid: "img-cli-test", image_name: "test" }], max_page: 1 } } },
+        { body: { code: "Success", data: [{ "NVIDIA GeForce RTX 4090 D": { idle_gpu_num: 4, total_gpu_num: 8 } }] } },
+        { body: { code: "Success", data: { deployment_uuid: "deploy-cli-test" } } },
+      ], calls),
+    );
+    assert.equal(code, 0);
+    assert.equal(calls.length, 3);
+    assert.equal(JSON.parse(calls[2].init.body).name, "cli-deploy-test");
+  } finally {
+    if (originalToken === undefined) {
+      delete process.env.AUTODL_ELASTIC_TOKEN;
+    } else {
+      process.env.AUTODL_ELASTIC_TOKEN = originalToken;
+    }
+  }
 });

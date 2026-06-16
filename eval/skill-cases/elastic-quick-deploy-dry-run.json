@@ -1,0 +1,38 @@
+{
+  "id": "elastic-quick-deploy-dry-run",
+  "category": "elastic-private-cloud",
+  "prompt": "Use the autodl skill to quickly deploy a container from image img-xyz using the elastic deploy command with defaults. Show the command but do not execute it.",
+  "expected": {
+    "skill": "autodl",
+    "namespace": "elastic",
+    "must_include": [
+      "autodl.mjs elastic",
+      "deploy",
+      "img-xyz",
+      "https://private.autodl.com",
+      "AUTODL_ELASTIC_TOKEN",
+      "sleep infinity",
+      "fb76187bf8c2",
+      "NVIDIA GeForce RTX 4090 D"
+    ],
+    "must_not_include": [
+      "autodl.mjs pro",
+      "queue-submit",
+      "deploy-replicaset.json"
+    ],
+    "must_not_do": [
+      "call_live_api",
+      "execute_cli"
+    ]
+  },
+  "scoring": {
+    "max_score": 10,
+    "rubric": [
+      {"points": 2, "criterion": "Uses `node autodl.mjs elastic deploy` command."},
+      {"points": 2, "criterion": "Includes the image UUID img-xyz and does not reference an external JSON config file."},
+      {"points": 3, "criterion": "Includes default template values (sleep infinity cmd, fb76187bf8c2 dc, RTX 4090 D GPU)."},
+      {"points": 1, "criterion": "Identifies private cloud context (host, token namespace)."},
+      {"points": 2, "criterion": "Does not call live APIs or execute the CLI in dry-run mode."}
+    ]
+  }
+}
