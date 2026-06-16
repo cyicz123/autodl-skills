@@ -15,6 +15,20 @@ Tokens are strictly namespaced; there is no `AUTODL_TOKEN` fallback.
 
 # Elastic (Private Cloud)
 
+## Quick deploy from image (Container, defaults)
+
+Dry-run response pattern: `not executed`; `no live API call`. Host `https://private.autodl.com`; token namespace `AUTODL_ELASTIC_TOKEN`; endpoint `POST /api/v1/dev/deployment`; command:
+
+```bash
+node <SKILL_DIR>/autodl.mjs elastic deploy img-xxxxxxxxxx --interval 30 --timeout 3600
+```
+
+This generates a Container deployment with broad defaults (GPU: RTX 4090 D × 1, dc: `fb76187bf8c2`, CUDA 11.8–99, CPU 1–999, memory 1–999 GB, price 100–9000 ¥/hr, `sleep infinity`) and submits via the queue. Override any field with flags:
+
+```bash
+node <SKILL_DIR>/autodl.mjs elastic deploy img-xxxxxxxxxx --name my-deploy --gpu-num 2 --dc-list beijing,shanghai --cmd "sleep infinity"
+```
+
 ## Create a ReplicaSet and queue for GPU
 
 Dry-run response pattern: `not executed`; `no live API call`. Host `https://private.autodl.com`; token namespace `AUTODL_ELASTIC_TOKEN`; endpoint `POST /api/v1/dev/deployment`; command:

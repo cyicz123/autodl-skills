@@ -61,6 +61,28 @@ export function validateElasticConfig(config) {
     }
     return errors;
 }
+export function buildDefaultDeployConfig(image_uuid, overrides = {}) {
+    return {
+        name: overrides.name ?? `deploy-from-image-${image_uuid}`,
+        deployment_type: "Container",
+        reuse_container: true,
+        container_template: {
+            dc_list: overrides.dc_list ?? ["fb76187bf8c2"],
+            gpu_name_set: overrides.gpu_name_set ?? ["NVIDIA GeForce RTX 4090 D"],
+            gpu_num: overrides.gpu_num ?? 1,
+            cuda_v_from: overrides.cuda_v_from ?? 118,
+            cuda_v_to: overrides.cuda_v_to ?? 999,
+            cpu_num_from: overrides.cpu_num_from ?? 1,
+            cpu_num_to: overrides.cpu_num_to ?? 999,
+            memory_size_from: overrides.memory_size_from ?? 1,
+            memory_size_to: overrides.memory_size_to ?? 999,
+            price_from: overrides.price_from ?? 100,
+            price_to: overrides.price_to ?? 9000,
+            cmd: overrides.cmd ?? "sleep infinity",
+            image_uuid,
+        },
+    };
+}
 function pushRangeError(errors, template, fromKey, toKey) {
     if (Number(template[fromKey]) > Number(template[toKey])) {
         errors.push(`${fromKey}(${String(template[fromKey])}) > ${toKey}(${String(template[toKey])})`);

@@ -49,6 +49,7 @@ Container lifecycle is driven by `cmd`. Prefer foreground `python app.py`; for b
 ### CLI quick reference
 
 ```bash
+node <SKILL_DIR>/autodl.mjs elastic deploy <image_uuid> [--name <name>] [--dc-list <dc1,dc2>] [--gpu-name <gpu1,gpu2>] [--gpu-num <n>] [--cmd <command>] [--cuda-v-from <n>] [--cuda-v-to <n>] [--cpu-num-from <n>] [--cpu-num-to <n>] [--memory-size-from <n>] [--memory-size-to <n>] [--price-from <n>] [--price-to <n>] [--interval <n>] [--timeout <n>]
 node <SKILL_DIR>/autodl.mjs elastic queue-submit <config.json> [--interval 30] [--timeout 0]
 node <SKILL_DIR>/autodl.mjs elastic images [--page-index 1] [--page-size 100]
 node <SKILL_DIR>/autodl.mjs elastic deployments [--page-index 1] [--page-size 10]
@@ -64,6 +65,28 @@ node <SKILL_DIR>/autodl.mjs elastic gpu-stock --region <region_sign> [--json <fi
 ```
 
 `queue-submit` is the recommended deployment entrypoint: it validates the config locally, checks the image, checks GPU stock, polls while GPU is insufficient, then submits when resources are ready.
+
+`deploy` is a convenience shortcut that generates a complete Container-type config with broad defaults and calls `queue-submit` automatically. The generated defaults are:
+
+| Field | Default value |
+|---|---|
+| `name` | `deploy-from-image-<image_uuid>` |
+| `deployment_type` | `Container` |
+| `reuse_container` | `true` |
+| `container_template.dc_list` | `["fb76187bf8c2"]` |
+| `container_template.gpu_name_set` | `["NVIDIA GeForce RTX 4090 D"]` |
+| `container_template.gpu_num` | `1` |
+| `container_template.cuda_v_from` | `118` |
+| `container_template.cuda_v_to` | `999` |
+| `container_template.cpu_num_from` | `1` |
+| `container_template.cpu_num_to` | `999` |
+| `container_template.memory_size_from` | `1` |
+| `container_template.memory_size_to` | `999` |
+| `container_template.price_from` | `100` |
+| `container_template.price_to` | `9000` |
+| `container_template.cmd` | `sleep infinity` |
+
+All fields can be overridden via CLI flags. `deploy` is equivalent to writing a config JSON and calling `queue-submit`.
 
 ### CUDA fields
 

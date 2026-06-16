@@ -4,6 +4,7 @@ import { ApiError } from "../core/errors.mjs";
 import { getFlagValue, getNumberFlag, hasFlag, printErrorAndExit, printJson, readJsonFile, requireValue } from "../core/cli.mjs";
 import { loadRuntimeContext as loadCoreRuntimeContext } from "../core/token.mjs";
 import { addBlacklist, deleteDeployment, fetchAllImages, fetchGpuStock, listContainers, listDeployments, listEvents, listBlacklists, setReplicas, stopContainer, stopDeployment, } from "./api.mjs";
+import { buildDefaultDeployConfig } from "./schema.mjs";
 import { queueSubmit } from "./queue.mjs";
 export function loadRuntimeContext(options = {}) {
     return loadCoreRuntimeContext({
@@ -20,6 +21,7 @@ function defaultSkillDir() {
 const HELP = `AutoDL elastic deployment CLI
 
 Usage:
+  node autodl.mjs elastic deploy <image_uuid> [--name <name>] [--dc-list <dc1,dc2>] [--gpu-name <gpu1,gpu2>] [--gpu-num <n>] [--cmd <command>] [--cuda-v-from <n>] [--cuda-v-to <n>] [--cpu-num-from <n>] [--cpu-num-to <n>] [--memory-size-from <n>] [--memory-size-to <n>] [--price-from <n>] [--price-to <n>] [--interval <n>] [--timeout <n>]
   node autodl.mjs elastic queue-submit <config.json> [--interval 30] [--timeout 0]
   node autodl.mjs elastic images [--page-index 1] [--page-size 100]
   node autodl.mjs elastic deployments [--page-index 1] [--page-size 10]
@@ -33,7 +35,7 @@ Usage:
   node autodl.mjs elastic list-blacklist
   node autodl.mjs elastic gpu-stock --region <region_sign> [--json <filters.json>]
 `;
-export async function main(argv = process.argv.slice(2), io = process) {
+export async function main(argv = process.argv.slice(2), io = process, fetchImpl) {
     try {
         if (argv.length === 0 || hasFlag(argv, "--help") || hasFlag(argv, "-h")) {
             io.stdout.write(HELP);
@@ -45,7 +47,51 @@ export async function main(argv = process.argv.slice(2), io = process) {
             throw new ApiError("token_missing", ".env 中未找到 AUTODL_ELASTIC_TOKEN", {}, 1);
         }
         const apiContext = { host: context.host, token: context.token };
+        if (fetchImpl) {
+            apiContext.fetchImpl = fetchImpl;
+        }
         switch (command) {
+            case "deploy": {
+                const imageUuid = requireValue(argv[1], "image_uuid");
+                const overrides = {};
+                const name = getFlagValue(argv, "--name");
+                if (name !== undefined)
+                    overrides.name = name;
+                const dcList = getFlagValue(argv, "--dc-list");
+                if (dcList !== undefined)
+                    overrides.dc_list = dcList.split(",");
+                const gpuName = getFlagValue(argv, "--gpu-name");
+                if (gpuName !== undefined)
+                    overrides.gpu_name_set = gpuName.split(",");
+                if (hasFlag(argv, "--gpu-num"))
+                    overrides.gpu_num = getNumberFlag(argv, "--gpu-num", 1);
+                const cmd = getFlagValue(argv, "--cmd");
+                if (cmd !== undefined)
+                    overrides.cmd = cmd;
+                if (hasFlag(argv, "--cuda-v-from"))
+                    overrides.cuda_v_from = getNumberFlag(argv, "--cuda-v-from", 118);
+                if (hasFlag(argv, "--cuda-v-to"))
+                    overrides.cuda_v_to = getNumberFlag(argv, "--cuda-v-to", 999);
+                if (hasFlag(argv, "--cpu-num-from"))
+                    overrides.cpu_num_from = getNumberFlag(argv, "--cpu-num-from", 1);
+                if (hasFlag(argv, "--cpu-num-to"))
+                    overrides.cpu_num_to = getNumberFlag(argv, "--cpu-num-to", 999);
+                if (hasFlag(argv, "--memory-size-from"))
+                    overrides.memory_size_from = getNumberFlag(argv, "--memory-size-from", 1);
+                if (hasFlag(argv, "--memory-size-to"))
+                    overrides.memory_size_to = getNumberFlag(argv, "--memory-size-to", 999);
+                if (hasFlag(argv, "--price-from"))
+                    overrides.price_from = getNumberFlag(argv, "--price-from", 100);
+                if (hasFlag(argv, "--price-to"))
+                    overrides.price_to = getNumberFlag(argv, "--price-to", 9000);
+                const config = buildDefaultDeployConfig(imageUuid, overrides);
+                printJson(await queueSubmit(config, {
+                    ...apiContext,
+                    intervalSeconds: getNumberFlag(argv, "--interval", 30),
+                    timeoutSeconds: getNumberFlag(argv, "--timeout", 0),
+                }), io);
+                return 0;
+            }
             case "queue-submit": {
                 const configPath = requireValue(argv[1], "config.json");
                 const config = await readJsonFile(configPath);
