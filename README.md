@@ -1,5 +1,11 @@
 # AutoDL Skills
 
+## Install
+
+```bash
+npx skills add https://github.com/cyicz123/autodl-skills.git
+```
+
 `autodl-skills` is a single Node.js-backed Agent Skill for AutoDL. One CLI (`autodl.mjs`) covers both clouds through cloud-prefixed subcommands, plus a documentation-driven rclone sync workflow for moving code, weights, and logs over SSH.
 
 ## Skill
